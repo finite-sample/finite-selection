@@ -10,6 +10,8 @@ means sit from a target profile, in standard deviations.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
+from itertools import chain
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -17,7 +19,7 @@ import pandas as pd
 from scipy.stats import rankdata
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
 
 _TIE_RTOL = 1e-10
@@ -62,6 +64,11 @@ class PermTestResult:
     p_value: float
 
 
+def _remove_baseline(values: np.ndarray) -> np.ndarray:
+    """Remove each column's common offset without expanding mixed-sign data."""
+    return values - np.clip(0.0, values.min(axis=0), values.max(axis=0))
+
+
 def _group_contrast(
     values: np.ndarray, z: np.ndarray, levels: np.ndarray, contrast: np.ndarray
 ) -> float:
@@ -70,6 +77,40 @@ def _group_contrast(
             c * values[z == lev].mean() for c, lev in zip(contrast, levels, strict=True)
         )
     )
+
+
+def _tail(
+    stat_obs: float, stat_iter: np.ndarray, tau: float, alternative: str
+) -> np.ndarray:
+    """Compare floating statistics with allowance for numerical ties."""
+    # Statistics such as rank means tie exactly in exact arithmetic but can
+    # differ in the last bits; ties count as at least as extreme.
+    tol = _TIE_RTOL * abs(stat_obs - tau if alternative == "two-sided" else stat_obs)
+    # Decimal group means can differ by roundoff when the contrast is zero.
+    # Use the typical absolute statistic so a single outlier cannot set the floor.
+    pooled = np.abs(np.append(stat_iter, stat_obs) - tau)
+    middle = (len(pooled) - 1) // 2
+    pooled.partition(middle)
+    tol = max(tol, 100 * np.finfo(float).eps * pooled[middle])
+    if alternative == "greater":
+        return stat_iter >= stat_obs - tol
+    if alternative == "less":
+        return stat_iter <= stat_obs + tol
+    return np.abs(stat_iter - tau) >= abs(stat_obs - tau) - tol
+
+
+def _integer_differences(y: np.ndarray, first: Iterable[np.ndarray]) -> list[Fraction]:
+    """Compute arm mean differences without rounding even for unequal arm sizes."""
+    values = np.array([int(v) for v in y], dtype=object)
+    total = sum(values.tolist())
+    n = len(values)
+    differences = []
+    for mask in first:
+        m = int(mask.sum())
+        differences.append(
+            Fraction(n * sum(values[mask].tolist()) - m * total, m * (n - m))
+        )
+    return differences
 
 
 def perm_test(
@@ -94,6 +135,9 @@ def perm_test(
     identical potential outcomes in every group is supported: ``tau=0`` and
     coefficients summing to zero. A single contrast constraint does not
     identify the missing potential outcomes in that case.
+
+    Two-arm no-effect tests with opposite coefficients compare integer
+    outcomes using exact fractions. Returned statistics are floats.
 
     Rank statistics are supported only under the no-effect null (``tau=0``
     and coefficients summing to zero). For a nonzero effect, outcome units
@@ -153,6 +197,10 @@ def perm_test(
         raise ValueError("unsupported method or alternative")
     contrast_tol = 8 * np.finfo(float).eps * np.abs(c).sum()
     no_effect = tau == 0 and abs(c.sum()) <= contrast_tol
+    # For a zero-sum contrast the baseline cancels in both the null
+    # equation and the statistic. Rank the original data to preserve ties.
+    if method == "mean" and (no_effect or c.sum() == 0):
+        y = _remove_baseline(y)
     if method == "rank" and not no_effect:
         raise ValueError("rank statistics require the no-effect null")
     if len(levels) == 2:
@@ -178,17 +226,33 @@ def perm_test(
         v = shared if no_effect else np.where(z == levels[0], y_a, y_b)
         return _group_contrast(v, z, levels, c)
 
-    stat_obs = statistic(z0)
-    stat_iter = np.array([statistic(z) for z in a])
-    # Statistics such as rank means tie exactly in exact arithmetic but can
-    # differ in the last bits; ties count as at least as extreme.
-    tol = _TIE_RTOL * abs(stat_obs - tau if alternative == "two-sided" else stat_obs)
-    if alternative == "greater":
-        extreme = stat_iter >= stat_obs - tol
-    elif alternative == "less":
-        extreme = stat_iter <= stat_obs + tol
+    original = np.asarray(y_obs)
+    if (
+        method == "mean"
+        and len(levels) == 2
+        and tau == 0
+        and c[0] == -c[1]
+        and original.dtype.kind in "iuf"
+        and np.all(original == np.trunc(original))
+    ):
+        # With opposite coefficients, only the sign affects tail ordering.
+        # Compare exact differences before converting statistics for display.
+        first = levels[0] if c[0] > 0 else levels[1]
+        observed, *reference = _integer_differences(
+            original, (z == first for z in chain((z0,), a))
+        )
+        if alternative == "two-sided":
+            extreme = [abs(v) >= abs(observed) for v in reference]
+        elif alternative == "less":
+            extreme = [v <= observed for v in reference]
+        else:
+            extreme = [v >= observed for v in reference]
+        stat_obs = float(observed) * abs(float(c[0]))
+        stat_iter = np.asarray(reference, dtype=float) * abs(c[0])
     else:
-        extreme = np.abs(stat_iter - tau) >= abs(stat_obs - tau) - tol
+        stat_obs = statistic(z0)
+        stat_iter = np.array([statistic(z) for z in a])
+        extreme = _tail(stat_obs, stat_iter, tau, alternative)
     adjustment = 0 if exact else 1
     p = (np.count_nonzero(extreme) + adjustment) / (len(a) + adjustment)
     return PermTestResult(stat_obs, stat_iter, float(p))
@@ -225,7 +289,8 @@ def ess_rand(
     Returns:
         ESS per design; the most precise design has ESS equal to N.
     """
-    y = np.asarray(y_mat, dtype=float)
+    # Group-specific shifts add the same constant to every assignment.
+    y = _remove_baseline(np.asarray(y_mat, dtype=float))
     c = np.asarray(contrast, dtype=float)
     variances = []
     for d in designs:
@@ -333,7 +398,7 @@ def tasmd(
         scale = (
             df.std(ddof=1) if sd_tar is None else pd.Series(sd_tar, index=df.columns)
         )
-    return (grp.mean() - target).abs() / scale
+    return abs(grp.mean() - target) / scale
 
 
 def tasmd_rand(

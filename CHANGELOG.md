@@ -9,6 +9,16 @@ that version.
 
 ## [Unreleased]
 
+### Fixed
+
+- `perm_test` removes common offsets before computing zero-sum mean
+  contrasts. Two-arm no-effect tests compare integer outcomes using exact
+  fractions. For floating contrasts near zero it counts ties within 100 machine epsilons times
+  the lower median absolute deviation from the null across draws, including
+  the observed statistic.
+- `ess_rand` removes each outcome column's baseline before comparing
+  variances so changing the origin preserves effective sample sizes.
+
 ## 0.1.1 - 2026-11-02
 
 ### Fixed
