@@ -10,6 +10,8 @@ means sit from a target profile, in standard deviations.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
+from itertools import chain
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -17,7 +19,7 @@ import pandas as pd
 from scipy.stats import rankdata
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
 
 _TIE_RTOL = 1e-10
@@ -77,6 +79,40 @@ def _group_contrast(
     )
 
 
+def _tail(
+    stat_obs: float, stat_iter: np.ndarray, tau: float, alternative: str
+) -> np.ndarray:
+    """Compare floating statistics with allowance for numerical ties."""
+    # Statistics such as rank means tie exactly in exact arithmetic but can
+    # differ in the last bits; ties count as at least as extreme.
+    tol = _TIE_RTOL * abs(stat_obs - tau if alternative == "two-sided" else stat_obs)
+    # Decimal group means can differ by roundoff when the contrast is zero.
+    # Use the typical absolute statistic so a single outlier cannot set the floor.
+    pooled = np.abs(np.append(stat_iter, stat_obs) - tau)
+    middle = (len(pooled) - 1) // 2
+    pooled.partition(middle)
+    tol = max(tol, 100 * np.finfo(float).eps * pooled[middle])
+    if alternative == "greater":
+        return stat_iter >= stat_obs - tol
+    if alternative == "less":
+        return stat_iter <= stat_obs + tol
+    return np.abs(stat_iter - tau) >= abs(stat_obs - tau) - tol
+
+
+def _integer_differences(y: np.ndarray, first: Iterable[np.ndarray]) -> list[Fraction]:
+    """Compute arm mean differences without rounding even for unequal arm sizes."""
+    values = np.array([int(v) for v in y], dtype=object)
+    total = sum(values.tolist())
+    n = len(values)
+    differences = []
+    for mask in first:
+        m = int(mask.sum())
+        differences.append(
+            Fraction(n * sum(values[mask].tolist()) - m * total, m * (n - m))
+        )
+    return differences
+
+
 def perm_test(
     y_obs: np.ndarray,
     z_obs: np.ndarray,
@@ -99,6 +135,9 @@ def perm_test(
     identical potential outcomes in every group is supported: ``tau=0`` and
     coefficients summing to zero. A single contrast constraint does not
     identify the missing potential outcomes in that case.
+
+    Two-arm no-effect tests with opposite coefficients compare integer
+    outcomes using exact fractions. Returned statistics are floats.
 
     Rank statistics are supported only under the no-effect null (``tau=0``
     and coefficients summing to zero). For a nonzero effect, outcome units
@@ -187,23 +226,33 @@ def perm_test(
         v = shared if no_effect else np.where(z == levels[0], y_a, y_b)
         return _group_contrast(v, z, levels, c)
 
-    stat_obs = statistic(z0)
-    stat_iter = np.array([statistic(z) for z in a])
-    # Statistics such as rank means tie exactly in exact arithmetic but can
-    # differ in the last bits; ties count as at least as extreme.
-    tol = _TIE_RTOL * abs(stat_obs - tau if alternative == "two-sided" else stat_obs)
-    # Decimal group means can differ by roundoff when the contrast is zero.
-    # Use the typical absolute statistic so a single outlier cannot set the floor.
-    pooled = np.abs(np.append(stat_iter, stat_obs) - tau)
-    middle = (len(pooled) - 1) // 2
-    pooled.partition(middle)
-    tol = max(tol, 100 * np.finfo(float).eps * pooled[middle])
-    if alternative == "greater":
-        extreme = stat_iter >= stat_obs - tol
-    elif alternative == "less":
-        extreme = stat_iter <= stat_obs + tol
+    original = np.asarray(y_obs)
+    if (
+        method == "mean"
+        and len(levels) == 2
+        and tau == 0
+        and c[0] == -c[1]
+        and original.dtype.kind in "iuf"
+        and np.all(original == np.trunc(original))
+    ):
+        # With opposite coefficients, only the sign affects tail ordering.
+        # Compare exact differences before converting statistics for display.
+        first = levels[0] if c[0] > 0 else levels[1]
+        observed, *reference = _integer_differences(
+            original, (z == first for z in chain((z0,), a))
+        )
+        if alternative == "two-sided":
+            extreme = [abs(v) >= abs(observed) for v in reference]
+        elif alternative == "less":
+            extreme = [v <= observed for v in reference]
+        else:
+            extreme = [v >= observed for v in reference]
+        stat_obs = float(observed) * abs(float(c[0]))
+        stat_iter = np.asarray(reference, dtype=float) * abs(c[0])
     else:
-        extreme = np.abs(stat_iter - tau) >= abs(stat_obs - tau) - tol
+        stat_obs = statistic(z0)
+        stat_iter = np.array([statistic(z) for z in a])
+        extreme = _tail(stat_obs, stat_iter, tau, alternative)
     adjustment = 0 if exact else 1
     p = (np.count_nonzero(extreme) + adjustment) / (len(a) + adjustment)
     return PermTestResult(stat_obs, stat_iter, float(p))

@@ -197,3 +197,31 @@ def test_ess_is_invariant_to_outcome_origins():
     designs = [draws, draws[::4]]
     expected = inference.ess_rand(designs, y)
     np.testing.assert_allclose(inference.ess_rand(designs, y + 2**52), expected)
+
+
+def test_mixed_sign_integer_tail_keeps_small_real_differences():
+    draws = np.array(
+        [[int(i in group) for i in range(8)] for group in combinations(range(8), 4)]
+    )
+    y = np.array([2**50, 2**50, -(2**50), -(2**50), 0, 1, 2, 3])
+    scores = abs(2 * (draws @ y) - y.sum())
+    for i, observed in enumerate(scores):
+        result = perm_test(y, draws[i], draws, exact=True)
+        assert result.p_value == np.mean(scores >= observed)
+
+
+def test_integer_comparison_handles_unequal_arms_and_reversed_contrast():
+    # Reversing the coefficients makes the statistic twice the second
+    # mean minus twice the first. Arm sizes vary across the four draws.
+    draws = np.array([[0, 1, 1, 1], [0, 0, 1, 1], [0, 0, 0, 1], [1, 0, 0, 0]])
+    result = perm_test(
+        np.array([0, 1, 2, 9]) + 2**55,
+        draws[0],
+        draws,
+        contrast=(-2.0, 2.0),
+        alternative="greater",
+        exact=True,
+    )
+    np.testing.assert_allclose(result.stat_iter, [8.0, 10.0, 16.0, -8.0])
+    assert result.stat_obs == 8.0
+    assert result.p_value == 0.75
