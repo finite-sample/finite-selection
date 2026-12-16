@@ -9,6 +9,15 @@ that version.
 
 ## [Unreleased]
 
+### Fixed
+
+- `perm_test` removes common offsets before computing zero-sum mean
+  contrasts. Near zero it counts ties within 100 machine epsilons times
+  the lower median absolute deviation from the null across draws, including
+  the observed statistic.
+- `ess_rand` removes each outcome column's baseline before comparing
+  variances so changing the origin preserves effective sample sizes.
+
 ## 0.1.1 - 2026-11-02
 
 ### Fixed

@@ -222,3 +222,35 @@ def test_multivariate_marginal_variance_with_ties_and_large_offset(batch):
         chosen = available.pop(int(np.argmax(scores)))
         assert fit.selected[stage] == chosen
         groups[label].append(x[chosen])
+
+
+@pytest.mark.parametrize("criterion", ["dopt", "aopt"])
+def test_each_choice_maximizes_direct_information_gain(criterion):
+    x = np.random.default_rng(42).normal(size=(12, 2))
+    order = np.arange(len(x)) % 2
+    design = np.column_stack([np.ones(len(x)), x])
+    ridge = 1e-3 * design.T @ design / len(x)
+    result = fsm(
+        x,
+        order,
+        s_function=criterion,
+        standardize=False,
+        ties="smallest",
+        pol_mat=np.eye(3),
+        w_pol=np.ones(3),
+    )
+    for stage, chosen in enumerate(result.selected):
+        previous = result.selected[:stage]
+        members = previous[order[:stage] == order[stage]]
+        gram = design[members].T @ design[members]
+        if len(members) < 3:
+            gram = gram / max(1, len(members)) + ridge
+        candidates = np.setdiff1d(np.arange(len(x)), previous)
+        gains = []
+        for unit in candidates:
+            updated = gram + np.outer(design[unit], design[unit])
+            if criterion == "dopt":
+                gains.append(np.linalg.slogdet(updated)[1])
+            else:
+                gains.append(-np.trace(np.linalg.inv(updated)))
+        assert chosen == candidates[np.argmax(gains)]

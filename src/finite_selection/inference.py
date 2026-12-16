@@ -62,6 +62,11 @@ class PermTestResult:
     p_value: float
 
 
+def _remove_baseline(values: np.ndarray) -> np.ndarray:
+    """Remove each column's common offset without expanding mixed-sign data."""
+    return values - np.clip(0.0, values.min(axis=0), values.max(axis=0))
+
+
 def _group_contrast(
     values: np.ndarray, z: np.ndarray, levels: np.ndarray, contrast: np.ndarray
 ) -> float:
@@ -153,6 +158,10 @@ def perm_test(
         raise ValueError("unsupported method or alternative")
     contrast_tol = 8 * np.finfo(float).eps * np.abs(c).sum()
     no_effect = tau == 0 and abs(c.sum()) <= contrast_tol
+    # For a zero-sum contrast the baseline cancels in both the null
+    # equation and the statistic. Rank the original data to preserve ties.
+    if method == "mean" and (no_effect or c.sum() == 0):
+        y = _remove_baseline(y)
     if method == "rank" and not no_effect:
         raise ValueError("rank statistics require the no-effect null")
     if len(levels) == 2:
@@ -183,6 +192,12 @@ def perm_test(
     # Statistics such as rank means tie exactly in exact arithmetic but can
     # differ in the last bits; ties count as at least as extreme.
     tol = _TIE_RTOL * abs(stat_obs - tau if alternative == "two-sided" else stat_obs)
+    # Decimal group means can differ by roundoff when the contrast is zero.
+    # Use the typical absolute statistic so a single outlier cannot set the floor.
+    pooled = np.abs(np.append(stat_iter, stat_obs) - tau)
+    middle = (len(pooled) - 1) // 2
+    pooled.partition(middle)
+    tol = max(tol, 100 * np.finfo(float).eps * pooled[middle])
     if alternative == "greater":
         extreme = stat_iter >= stat_obs - tol
     elif alternative == "less":
@@ -225,7 +240,8 @@ def ess_rand(
     Returns:
         ESS per design; the most precise design has ESS equal to N.
     """
-    y = np.asarray(y_mat, dtype=float)
+    # Group-specific shifts add the same constant to every assignment.
+    y = _remove_baseline(np.asarray(y_mat, dtype=float))
     c = np.asarray(contrast, dtype=float)
     variances = []
     for d in designs:
@@ -333,7 +349,7 @@ def tasmd(
         scale = (
             df.std(ddof=1) if sd_tar is None else pd.Series(sd_tar, index=df.columns)
         )
-    return (grp.mean() - target).abs() / scale
+    return abs(grp.mean() - target) / scale
 
 
 def tasmd_rand(

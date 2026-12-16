@@ -166,3 +166,34 @@ def test_multigroup_null_is_explicitly_no_effect():
             [[1, 2, 3]],
             contrast=(1.0, 1.0, 1.0),
         )
+
+
+@pytest.mark.parametrize("alternative", ["less", "greater", "two-sided"])
+def test_exact_tail_matches_integer_counts_across_units_and_origins(alternative):
+    draws = np.array(
+        [[int(i in group) for i in range(8)] for group in combinations(range(8), 4)]
+    )
+    for y in (np.arange(1, 9), np.array([0, 1, 2, 3, 4, 5, 6, 8])):
+        scores = y.sum() - 2 * (draws @ y)
+        for i in range(len(draws)):
+            if alternative == "greater":
+                expected = np.mean(scores >= scores[i])
+            elif alternative == "less":
+                expected = np.mean(scores <= scores[i])
+            else:
+                expected = np.mean(abs(scores) >= abs(scores[i]))
+            for values in (y * 0.1, y + 2**52):
+                result = perm_test(
+                    values, draws[i], draws, alternative=alternative, exact=True
+                )
+                assert result.p_value == expected
+
+
+def test_ess_is_invariant_to_outcome_origins():
+    draws = np.array(
+        [[int(i in group) for i in range(8)] for group in combinations(range(8), 4)]
+    )
+    y = np.column_stack([np.arange(8), np.arange(8)[::-1] ** 2])
+    designs = [draws, draws[::4]]
+    expected = inference.ess_rand(designs, y)
+    np.testing.assert_allclose(inference.ess_rand(designs, y + 2**52), expected)
