@@ -1,6 +1,6 @@
 [project]
 name = "finite-selection"
-description = "Finite Selection Model for randomized, balanced allocation of units to treatment groups"
+description = "Randomly assign units to treatment groups with balanced covariates, using the Finite Selection Model in Python"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -24,6 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Mathematics",
     "Typing :: Typed",
+    "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 dependencies = [
     "numpy>=2.1.0",
