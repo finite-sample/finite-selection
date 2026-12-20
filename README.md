@@ -1,4 +1,6 @@
+<!-- py-canon:title:start -->
 # finite selection: randomized treatment groups with balanced covariates
+<!-- py-canon:title:end -->
 
 [![PyPI](https://img.shields.io/pypi/v/finite-selection)](https://pypi.org/project/finite-selection/)
 [![Downloads](https://api.pepy.tech/badge/finite-selection)](https://pepy.tech/projects/finite-selection)
