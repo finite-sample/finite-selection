@@ -225,3 +225,12 @@ def test_integer_comparison_handles_unequal_arms_and_reversed_contrast():
     np.testing.assert_allclose(result.stat_iter, [8.0, 10.0, 16.0, -8.0])
     assert result.stat_obs == 8.0
     assert result.p_value == 0.75
+
+
+def test_exact_tail_with_python_integers_beyond_uint64():
+    draws = balanced_assignments()
+    outcomes = np.array([2**100 + i for i in range(4)])
+    result = perm_test(outcomes, draws[0], draws, exact=True)
+    # Only the first split and its reversal separate the two lowest from the highest.
+    assert result.p_value == 2 / 6
+    np.testing.assert_array_equal(result.stat_iter, [-2, -1, 0, 0, 1, 2])

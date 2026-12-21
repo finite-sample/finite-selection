@@ -9,15 +9,32 @@ that version.
 
 ## [Unreleased]
 
+## 0.1.2 - 2026-12-20
+
+### Changed
+
+- The minimum supported versions are Python 3.13, NumPy 2.1, pandas 2.2.3
+  and SciPy 1.15.3. The plot and data extras require Matplotlib 3.10.7
+  and PyArrow 18 or newer, respectively.
+- `fsm` and `fsm_batch` reuse centered sums of squares for
+  `marginal_var_sum`. On 300 units and five covariates, median allocation
+  time fell from 814 ms to 17 ms across five seeds on an Apple silicon Mac.
+  All assignments matched. The default selection criterion is unchanged.
+- `perm_test` computes ranks once for all assignments under the no-effect null.
+
 ### Fixed
 
 - `perm_test` removes common offsets before computing zero-sum mean
   contrasts. Two-arm no-effect tests compare integer outcomes using exact
-  fractions. For floating contrasts near zero it counts ties within 100 machine epsilons times
-  the lower median absolute deviation from the null across draws, including
-  the observed statistic.
+  fractions, including for Python integers stored in object arrays.
+  With outcomes 1 through 8 shifted by `2**52`, version 0.1.1
+  missed the exact two-sided p-value by up to 0.543. The corrected test
+  matches direct counts for all 70 balanced assignments. For floating
+  contrasts near zero, the tie tolerance uses the lower median absolute
+  deviation from the null across draws, including the observed statistic.
 - `ess_rand` removes each outcome column's baseline before comparing
-  variances so changing the origin preserves effective sample sizes.
+  variances. Adding `2**52` to the outcomes in the regression test now
+  leaves the effective sample size at 6.829. It fell to 6.366 in 0.1.1.
 
 ## 0.1.1 - 2026-11-02
 
