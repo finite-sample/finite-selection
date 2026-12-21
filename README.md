@@ -30,7 +30,7 @@ randomization-based inference still applies.
 
 ## Installation
 
-Requires Python 3.12 or newer.
+Requires Python 3.13 or newer.
 
 ```bash
 pip install finite-selection
