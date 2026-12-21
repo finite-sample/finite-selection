@@ -232,8 +232,15 @@ def perm_test(
         and len(levels) == 2
         and tau == 0
         and c[0] == -c[1]
-        and original.dtype.kind in "iuf"
-        and np.all(original == np.trunc(original))
+        and (
+            original.dtype.kind in "iu"
+            or (original.dtype.kind == "f" and np.all(original == np.trunc(original)))
+            # NumPy stores Python integers beyond uint64 in object arrays.
+            or (
+                original.dtype.kind == "O"
+                and all(isinstance(v, (int, np.integer)) for v in original)
+            )
+        )
     ):
         # With opposite coefficients, only the sign affects tail ordering.
         # Compare exact differences before converting statistics for display.

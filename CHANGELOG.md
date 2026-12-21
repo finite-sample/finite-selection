@@ -26,7 +26,8 @@ that version.
 
 - `perm_test` removes common offsets before computing zero-sum mean
   contrasts. Two-arm no-effect tests compare integer outcomes using exact
-  fractions. With outcomes 1 through 8 shifted by `2**52`, version 0.1.1
+  fractions, including for Python integers stored in object arrays.
+  With outcomes 1 through 8 shifted by `2**52`, version 0.1.1
   missed the exact two-sided p-value by up to 0.543. The corrected test
   matches direct counts for all 70 balanced assignments. For floating
   contrasts near zero, the tie tolerance uses the lower median absolute
