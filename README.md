@@ -70,10 +70,11 @@ Re74       0.016  0.006
 Re75       0.006  0.002
 ```
 
-The FSM group sits within 0.011 standard deviations of the full sample on
-every covariate. The randomized group is off by up to 0.066, on age. That is
-one draw of each. Over 200 draws, the average TASMD per covariate is 0.034 to
-0.041 under complete randomization and 0.004 to 0.008 under the FSM.
+In this draw the largest gap is about 0.011 standard deviations under the
+FSM and 0.066 under complete randomization. In the user guide's separate
+simulation (seed 42, 200 draws per design), the average TASMD per covariate
+ranges from 0.035 to 0.039 under complete randomization and from 0.004 to
+0.008 under the FSM.
 `tasmd_rand` reports these averages when given a matrix of assignments.
 
 The package also allocates units that arrive in batches (`fsm_batch`), offers

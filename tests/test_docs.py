@@ -18,3 +18,11 @@ def test_guide_outputs_match():
         with contextlib.redirect_stdout(out):
             exec(code, namespace)  # noqa: S102 - running our own documentation
         assert out.getvalue().strip() == expected.strip()
+
+    means = namespace["balance"].mean
+    ratios = means["CRD"] / means["FSM"]
+    assert f"{ratios.min():.2f} to {ratios.max():.2f}" in text
+    readme = (GUIDE.parents[1] / "README.md").read_text()
+    for design in ("CRD", "FSM"):
+        values = means[design]
+        assert f"{values.min():.3f} to {values.max():.3f}" in " ".join(readme.split())

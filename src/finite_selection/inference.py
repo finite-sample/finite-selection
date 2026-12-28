@@ -285,8 +285,8 @@ def ess_rand(
     """Randomization-based effective sample size of each design.
 
     For each design, the difference-in-means estimator of the contrast is
-    computed on every assignment, and its variance across assignments is the
-    design's precision.
+    computed on every assignment. A smaller variance across assignments
+    means greater precision.
 
     Args:
         designs: One array per design, each with one assignment per row.
