@@ -1,6 +1,6 @@
 """Randomization inference checked against small, explicit designs."""
 
-from itertools import combinations
+from itertools import combinations, product
 
 import numpy as np
 import pytest
@@ -234,3 +234,29 @@ def test_exact_tail_with_python_integers_beyond_uint64():
     # Only the first split and its reversal separate the two lowest from the highest.
     assert result.p_value == 2 / 6
     np.testing.assert_array_equal(result.stat_iter, [-2, -1, 0, 0, 1, 2])
+
+
+@pytest.mark.parametrize("alternative", ["greater", "less", "two-sided"])
+def test_matched_pairs_tie_in_every_row_order(alternative):
+    # Each pair splits across arms. Both receive exactly 0.1, 0.2 and -0.3.
+    y = np.array([0.1, 0.2, -0.3, 0.1, -0.3, 0.2])
+    draws = np.array(
+        [[i, j, k, 3 - i, 3 - k, 3 - j] for i, j, k in product([1, 2], repeat=3)]
+    )
+    for observed in draws:
+        result = perm_test(y, observed, draws, exact=True, alternative=alternative)
+        assert result.p_value == 1.0
+
+
+@pytest.mark.parametrize("alternative", ["greater", "less", "two-sided"])
+def test_additive_null_keeps_distinct_tail_values(alternative):
+    draws = balanced_assignments()
+    # Only the two extreme splits put the two highest values together.
+    observed = draws[-1] if alternative == "less" else draws[0]
+    baseline = np.array([4, 3, 2, 1]) * 2.0**-20
+    for tau in (0.0, 2.0**20):
+        y = baseline + tau * (observed == 1)
+        result = perm_test(
+            y, observed, draws, tau=tau, exact=True, alternative=alternative
+        )
+        assert result.p_value == (2 if alternative == "two-sided" else 1) / 6
