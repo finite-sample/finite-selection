@@ -61,7 +61,8 @@ Re74       0.037  0.004
 Re75       0.038  0.006
 ```
 
-On every covariate the FSM's average imbalance is five to nine times smaller.
+Across the eight covariates, average imbalance under complete randomization
+is 4.77 to 9.98 times that under the FSM, using the unrounded means.
 `balance.sd` gives the spread across draws.
 
 The FSM balances the columns it is given. Here it also balances the squares of
@@ -88,7 +89,7 @@ to `fsm` along with the original columns.
 
 ## Compare designs by effective sample size
 
-Balance matters because it shrinks the variance of the effect estimate. The
+Balance can reduce the variance of the effect estimate. The
 effective sample size (ESS) puts that in units of sample size: a design's ESS is
 N times the smallest variance among the designs compared, divided by its own
 variance. To compute it you need potential outcomes, so this example simulates
@@ -107,9 +108,10 @@ print(fs.ess_rand([crd_draws, fsm_draws], y_mat).round(0))
 [264. 445.]
 ```
 
-Complete randomization estimates the effect as precisely as the FSM would with
-264 units instead of 445. The gain grows with how well the balanced covariates
-predict the outcome, and it vanishes when they predict nothing.
+For these simulated outcomes, the FSM's estimated variance is about 59% of
+that under complete randomization. Multiplying 445 by this ratio gives the
+ESS of 264 for complete randomization. Both designs use all 445 units.
+The comparison does not tell us how the FSM would perform with 264 units.
 
 ## Test for an effect
 
