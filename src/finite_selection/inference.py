@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import chain
+from math import fsum
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -72,11 +73,13 @@ def _remove_baseline(values: np.ndarray) -> np.ndarray:
 def _group_contrast(
     values: np.ndarray, z: np.ndarray, levels: np.ndarray, contrast: np.ndarray
 ) -> float:
-    return float(
-        sum(
-            c * values[z == lev].mean() for c, lev in zip(contrast, levels, strict=True)
-        )
-    )
+    # Matched groups can contain the same outcomes in different orders.
+    # Sum accurately before subtracting means that may cancel completely.
+    terms = []
+    for c, lev in zip(contrast, levels, strict=True):
+        group = values[z == lev]
+        terms.append(c * (fsum(group) / len(group)))
+    return fsum(terms)
 
 
 def _tail(
@@ -85,7 +88,8 @@ def _tail(
     """Compare floating statistics with allowance for numerical ties."""
     # Statistics such as rank means tie exactly in exact arithmetic but can
     # differ in the last bits; ties count as at least as extreme.
-    tol = _TIE_RTOL * abs(stat_obs - tau if alternative == "two-sided" else stat_obs)
+    # Adding a common null effect must not widen the one-sided tails.
+    tol = _TIE_RTOL * abs(stat_obs - tau)
     # Decimal group means can differ by roundoff when the contrast is zero.
     # Use the typical absolute statistic so a single outlier cannot set the floor.
     pooled = np.abs(np.append(stat_iter, stat_obs) - tau)
