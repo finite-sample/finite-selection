@@ -378,10 +378,10 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.10.7" },
-    { name = "numpy", specifier = ">=2.1.0" },
-    { name = "pandas", specifier = ">=2.2.3" },
-    { name = "pyarrow", marker = "extra == 'data'", specifier = ">=18.0.0" },
-    { name = "scipy", specifier = ">=1.15.3" },
+    { name = "numpy", specifier = ">=2.3.2" },
+    { name = "pandas", specifier = ">=2.3.3" },
+    { name = "pyarrow", marker = "extra == 'data'", specifier = ">=22.0.0" },
+    { name = "scipy", specifier = ">=1.16.1" },
 ]
 provides-extras = ["plot", "data"]
 
