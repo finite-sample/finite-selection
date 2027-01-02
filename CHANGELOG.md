@@ -9,6 +9,11 @@ that version.
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-02
+
+- Require Python 3.14 or later. Python 3.13 users can stay on 0.1.2.
+- Require NumPy 2.3.2, pandas 2.3.3 and SciPy 1.16.1 or later. The data extra requires PyArrow 22 or later.
+
 ## 0.1.2 - 2026-12-20
 
 ### Changed
